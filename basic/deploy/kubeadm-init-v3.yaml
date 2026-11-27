@@ -1,0 +1,26 @@
+# kubeadm 控制面初始化配置 —— v3 当前生效（对应 basic3.md; v1 存档见 kubeadm-init-v1.yaml）
+# DO 环境: advertise/bind/node-ip 全部用 eth1（VPC），公网 IP 仅进证书 SAN
+# 用法: kubeadm init --config kubeadm-init.yaml --skip-phases=addon
+#       （skip addon 后手动补 CoreDNS: kubeadm init phase addon coredns --config kubeadm-init.yaml）
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+# apiserver 监听/广播地址: eth1 VPC 私网（防火墙只放行 VPC 内网互通）
+localAPIEndpoint:
+  advertiseAddress: 10.100.0.3
+  bindPort: 6443
+# 从源头指定 kubelet node-ip = eth1，杜绝事后修正（DO 双网卡特点，见文档 1.3/3.2）
+nodeRegistration:
+  kubeletExtraArgs:
+  - name: node-ip
+    value: 10.100.0.3
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.36.7
+networking:
+  podSubnet: 10.244.0.0/16      # 必须与 Cilium ipam operator CIDR 一致
+  serviceSubnet: 10.96.0.0/16   # 修复: 原 /12 与 VPC 10.100.0.0/20 重叠（ClusterIP 可能与节点 eth1 IP 冲突）; /16 避开 VPC 且保留 10.96.0.1/.10
+apiServer:
+  # 公网 IP 进证书 SAN: 本地电脑可直连 162.243.58.184:6443 用 kubectl
+  certSANs:
+  - 162.243.58.184
