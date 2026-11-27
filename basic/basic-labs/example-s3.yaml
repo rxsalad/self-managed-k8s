@@ -1,0 +1,53 @@
+# =============================================================================
+# CSI-S3 使用案例（对应 csi-README2.md 第 2 节）
+#
+# 前提: csi-s3 已通过 helm 安装，chart 自动创建了 StorageClass `csi-s3`
+#       （带 Secret 引用，见 csi-README2.md 第 1 节的「StorageClass 归属说明」）
+#
+# ⚠️ 不要自己另建 SC——驱动需要 SC parameters 里的
+#    csi.storage.k8s.io/…-secret-name 指向凭据 Secret（见踩坑 1）
+#
+# 用法: kubectl apply -f s3-usage-example.yaml
+# 验证: kubectl exec s3-lab-writer -- cat /data/proof.txt    # Pod 内读
+#       rclone ls ds: | grep proof                          # S3 外部读
+# 清理: kubectl delete -f s3-usage-example.yaml
+#       （PV/prefix 随 reclaimPolicy=Delete 由 provisioner 自动清）
+# =============================================================================
+---
+# ─────────────────────────────────────────────────────────────
+# ① PVC——需求声明（指向 chart 自动创建的 SC `csi-s3`）
+# ─────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: s3-lab-pvc
+spec:
+  accessModes:
+    - ReadWriteMany          # S3 天然支持多 Pod/多节点并发读写
+  storageClassName: csi-s3   # ← chart 建 SC（带 Secret 引用）; 不要改成自己建的
+  resources:
+    requests:
+      storage: 1Gi
+---
+# ─────────────────────────────────────────────────────────────
+# ② Pod——使用卷（在节点上启动 GeeseFS FUSE，把 bucket prefix 映射成 /data）
+# ─────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Pod
+metadata:
+  name: s3-lab-writer
+spec:
+  containers:
+  - name: w
+    image: busybox:latest
+    command:
+    - sh
+    - -c
+    - echo "hello-s3 from $(hostname) at $(date)" > /data/proof.txt && sleep 3600
+    volumeMounts:
+    - name: data
+      mountPath: /data      # 容器内路径; 经 kubelet→CSI→GeeseFS FUSE→config.json
+  volumes:
+  - name: data
+    persistentVolumeClaim:
+      claimName: s3-lab-pvc

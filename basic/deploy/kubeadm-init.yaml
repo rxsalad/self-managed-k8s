@@ -1,0 +1,25 @@
+# kubeadm 控制面初始化配置（对应文档 basic1.md 3.2）
+# DO 环境: advertise/bind/node-ip 全部用 eth1（VPC），公网 IP 仅进证书 SAN
+# 用法: kubeadm init --config kubeadm-init.yaml
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+# apiserver 监听/广播地址: eth1 VPC 私网（防火墙只放行 VPC 内网互通）
+localAPIEndpoint:
+  advertiseAddress: 10.100.0.22
+  bindPort: 6443
+# 从源头指定 kubelet node-ip = eth1，杜绝事后修正（DO 双网卡特点，见文档 1.3/3.2）
+nodeRegistration:
+  kubeletExtraArgs:
+  - name: node-ip
+    value: 10.100.0.22
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.36.6
+networking:
+  podSubnet: 10.244.0.0/16      # 必须与 Flannel 一致
+  serviceSubnet: 10.96.0.0/12
+apiServer:
+  # 公网 IP 进证书 SAN: 本地电脑可直连 162.243.253.74:6443 用 kubectl
+  certSANs:
+  - 162.243.253.74

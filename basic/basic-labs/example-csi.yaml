@@ -1,0 +1,54 @@
+# =============================================================================
+# CSI NFS 使用案例——PVC + Pod（对应 csi-README.md 实验 B 全流程）
+#
+# 配方(StorageClass)不在本文件——见 nfs-csi-storageclass.yaml（独立关注点）。
+# 本文件只包含「需求+使用」，配方复用那个文件。
+#
+# 用法（两条命令拉平全流程）:
+#   kubectl apply -f nfs-csi-storageclass.yaml     # ① 配方（先建 SC）
+#   kubectl apply -f csi-usage-example.yaml        # ② 需求+使用（PVC+Pod）
+#
+# 验证: kubectl exec csi-lab-writer -- cat /data/proof.txt     # Pod 内读
+#       在任一节点: cat /root/k8s/csi-lab-*/proof.txt           # NFS 本体读
+# 清理: kubectl delete -f csi-usage-example.yaml（PV/子目录随
+#       reclaimPolicy=Delete 由 provisioner 自动回收）
+# =============================================================================
+---
+# ─────────────────────────────────────────────────────────────
+# ① PVC——需求声明（只说要什么，不说谁供给）
+# ─────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: csi-lab-pvc
+spec:
+  accessModes:
+    - ReadWriteMany          # RWX: 多 Pod/多节点同时读写（NFS 的天然能力）
+  storageClassName: nfs-csi  # 指向配方; ""=禁动态; 缺省=默认 SC
+  resources:
+    requests:
+      storage: 1Gi
+---
+# ─────────────────────────────────────────────────────────────
+# ② Pod——使用卷（在 CPU 节点上写文件）
+# ─────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Pod
+metadata:
+  name: csi-lab-writer
+spec:
+  nodeName: rs-nyc2-k8s1     # 固定节点便于观测（生产不要钉死）
+  containers:
+  - name: w
+    image: busybox:latest
+    command:
+    - sh
+    - -c
+    - echo "hello-from-csi-$(hostname) at $(date)" > /data/proof.txt && sleep 3600
+    volumeMounts:
+    - name: data
+      mountPath: /data      # 容器内路径; 经 kubelet→CSI→bind mount→config.json
+  volumes:
+  - name: data
+    persistentVolumeClaim:
+      claimName: csi-lab-pvc

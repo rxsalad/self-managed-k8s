@@ -1,0 +1,98 @@
+#!/bin/bash
+# =============================================================================
+# mycni —— 最小 CNI 插件（教学版，对应 cni-README.md 实验 B）
+#
+# 实现范围: bridge + veth + 顺序 IP 分配（host-local 的极简版）+ 默认路由
+# 支持: ADD / DEL / CHECK / VERSION（CNI 规范的四条命令）
+#
+# CNI 插件的调用约定（谁调它: containerd 的 CNI 库，见 5.1 认知修正）:
+#   stdin : 配置 JSON（conflist 里的那个 plugin 段）
+#   环境变量: CNI_COMMAND / CNI_CONTAINERID / CNI_NETNS / CNI_IFNAME / CNI_ARGS
+#   stdout: ADD 时必须输出 CNI Result JSON——运行时拿它填 Pod 的 IP!
+#   stderr: 被运行时丢弃（生产用），教学时重定向到日志文件看
+# =============================================================================
+BR=br-mycni                     # 本插件自建的网桥
+BR_IP=10.250.0.1/24              # 网桥 IP = 容器默认网关
+POOL_DIR=/var/lib/mycni          # IP 分配记录（host-local 的极简版: 顺序发号）
+mkdir -p $POOL_DIR
+
+exec 2>>/var/log/mycni.log       # stderr 落日志（生产被运行时丢弃，教学要看）
+
+case "${CNI_COMMAND:-VERSION}" in
+  ADD)
+    cid=${CNI_CONTAINERID:0:8}
+    netns=$CNI_NETNS
+    ifname=$CNI_IFNAME
+    veth=h-$cid; vpeer=c-$cid
+
+    # ① 网桥（幂等）—— 每个节点一个，等价 flannel 的 cni0
+    ip link show $BR >/dev/null 2>&1 || {
+      ip link add $BR type bridge
+      ip addr add $BR_IP dev $BR
+      ip link set $BR up
+    }
+
+    # ② veth 对: 宿主端 + 容器端
+    ip link add $veth type veth peer name $vpeer
+    ip link set $veth master $BR      # 宿主端挂桥
+    ip link set $veth up
+
+    # ③ 容器端移进目标 netns，改名为 eth0
+    #    gotcha: CNI 规范的 CNI_NETNS 是绝对路径; "ip link set netns <路径>" 直接
+    #    open 路径(可用)，但 "ip -n <参数>" 把参数当名字拼到 /var/run/netns/ 下
+    #    ——传路径会去找 /var/run/netns/var/run/netns/xxx！所以先取 basename
+    ns=${netns##*/}
+    ip link set $vpeer netns $netns
+    ip -n $ns link set $vpeer name $ifname
+    ip -n $ns link set $ifname up
+
+    # ④ 分配 IP（顺序发号; 真 host-local 有回收账本）
+    idx=$(cat $POOL_DIR/next 2>/dev/null || echo 2)
+    echo $((idx+1)) > $POOL_DIR/next
+    ip -n $ns addr add 10.250.0.$idx/24 dev $ifname
+
+    # ⑤ 默认路由 → 网桥（Pod 的"出世界"通道）
+    ip -n $ns route add default via 10.250.0.1
+
+    # ⑥ 输出 CNI Result JSON——运行时靠这个填 Pod IP（crictl inspectp 看到的
+    #    .status.network.ip 就是这串 stdout 解析来的!）
+    cat <<EOF
+{
+  "cniVersion": "1.0.0",
+  "interfaces": [
+    {"name": "$ifname", "sandbox": "$netns"},
+    {"name": "$veth"}
+  ],
+  "ips": [
+    {"version": "4", "address": "10.250.0.$idx/24", "gateway": "10.250.0.1"}
+  ],
+  "routes": [{"dst": "0.0.0.0/0", "gw": "10.250.0.1"}]
+}
+EOF
+    ;;
+
+  DEL)
+    # CNI 规范: DEL 必须幂等。删宿主端 = 整个 veth 对消失
+    cid=${CNI_CONTAINERID:0:8}
+    ip link del h-$cid 2>/dev/null
+    # （真 host-local 在此回收 IP; 教学版不回收，注释说明）
+    ;;
+
+  CHECK)
+    # 规范: 检查先前 ADD 的状态，问题以非零退出 + error JSON 报告
+    if ip -n ${CNI_NETNS##*/} link show $CNI_IFNAME >/dev/null 2>&1; then
+      echo '{"cniVersion":"1.0.0","valid":true}'
+    else
+      echo '{"cniVersion":"1.0.0","valid":false,"code":5,"msg":"interface not found"}'
+      exit 5
+    fi
+    ;;
+
+  VERSION)
+    echo '{"cniVersion":"1.0.0","supportedVersions":["1.0.0","0.4.0"]}'
+    ;;
+
+  *)
+    echo "unknown command: $CNI_COMMAND" >&2; exit 1
+    ;;
+esac

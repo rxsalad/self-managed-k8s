@@ -1,0 +1,17 @@
+# =============================================================================
+# 集群共享存储 PVC —— 绑定 nfs-pv.yaml 定义的 nfs-models-pv（对应 basic1.md 3.6）
+# 用法: kubectl apply -f nfs-pv.yaml -f nfs-pvc.yaml
+# 验证: kubectl get pv,pvc   →  Bound / Bound
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-models-pvc
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: nfs-models-pv   # 直接指名绑定
+  resources:
+    requests:
+      storage: 500G

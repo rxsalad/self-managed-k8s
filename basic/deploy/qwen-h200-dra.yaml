@@ -1,0 +1,117 @@
+# =============================================================================
+# Qwen3-8B on vLLM —— H200 DRA 版（对应 basic2.md 5.4 实验 B+C）
+#
+# 与 qwen-h100.yaml（device plugin/hook 路）的关键差异:
+#   ❌ 没有 runtimeClassName: nvidia    ← 不走 nvidia-container-runtime
+#   ❌ 没有 resources.limits: nvidia.com/gpu: 1  ← 不走 device plugin 分配
+#   ✅ resourceClaims 引用 ResourceClaimTemplate  ← 走 DRA 分配
+#   ✅ 容器通过 resources.claims 引用  ← DRA 分配的 GPU 经 CDI 注入
+#
+# 前置: basic2.md 5.4 实验 A（DRA driver 已部署）
+#       DRA driver 会在分配时生成 CDI spec，kubelet 经 CRI cdiDevices 传给
+#       containerd → containerd 原生按 CDI spec 展开注入（不走 hook!）
+# ⚠️ 与 qwen-h200.yaml 互斥（二选一）: 两者同名（qwen3-8b-h200）、同 NodePort 30810，
+#    同时 apply 会互相覆盖。本文件是 DRA/CDI 路（basic2.md 5.4）——切换时先 delete
+#    qwen-h200.yaml 那套（Service+StatefulSet）再 apply 本文件
+# =============================================================================
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen3-8b-h200
+  labels:
+    app: qwen3-8b-h200
+spec:
+  type: NodePort
+  selector:
+    app: qwen3-8b-h200
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      nodePort: 30810
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: gpu-claim-template
+spec:
+  spec:
+    devices:
+      requests:
+      - name: gpu
+        exactly:
+          deviceClassName: gpu.nvidia.com
+          allocationMode: ExactCount
+          count: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qwen3-8b-h200
+  labels:
+    app: qwen3-8b-h200
+spec:
+  serviceName: qwen3-8b-h200
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qwen3-8b-h200
+  template:
+    metadata:
+      labels:
+        app: qwen3-8b-h200
+    spec:
+      # ❌ 没有 runtimeClassName: nvidia —— DRA/CDI 路不走替身
+      nodeSelector:
+        gpu-vendor: nvidia
+        gpu-model: h200            # ← 只调度到 H200 节点
+      tolerations:
+        - key: gpu
+          operator: Exists
+          effect: NoSchedule
+      resourceClaims:               # ← DRA 路的核心声明
+      - name: gpu
+        resourceClaimTemplateName: gpu-claim-template
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.21.0-cu129-ubuntu2404
+          args:
+            - --model
+            - Qwen/Qwen3-8B
+            - --tensor-parallel-size
+            - "1"
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8000"
+          env:
+            - name: HF_HOME
+              value: /models/hf    # NFS 复用已有模型缓存
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "4"
+              memory: 8Gi
+            limits:
+              cpu: "8"
+              memory: 32Gi
+            # ❌ 没有 nvidia.com/gpu: 1 —— DRA 走 claims 不走 limits
+            claims:
+            - name: gpu
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: nfs-models-pvc
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi

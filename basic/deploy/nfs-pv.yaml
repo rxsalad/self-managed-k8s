@@ -1,0 +1,22 @@
+# =============================================================================
+# 集群共享存储 PV —— DO Volume NFS 导出（对应 basic1.md 3.6 / 文档第 2 章）
+# 手动静态绑定（storageClassName: ""），动态供给是第 4 章 CSI 实验的内容
+# 所有节点已通过第 2 章挂载同一 NFS，Pod 内再用 PV 挂载可获得一致的 /models 视图
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-models-pv
+spec:
+  capacity:
+    storage: 500G
+  accessModes:
+    - ReadWriteMany          # NFS: 多 Pod/多节点同时读写
+  storageClassName: ""       # 手动绑定，不走动态供给
+  persistentVolumeReclaimPolicy: Retain
+  nfs:
+    server: 10.100.0.12      # DO Volume NFS 服务端（VPC 私网）
+    path: /35310957/d0effffa-7098-4ee2-a498-80810845ea0a
+  mountOptions:
+    - nconnect=8
+    - vers=4.1

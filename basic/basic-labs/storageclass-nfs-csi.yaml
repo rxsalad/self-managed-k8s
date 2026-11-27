@@ -1,0 +1,24 @@
+# =============================================================================
+# CSI NFS 存储类（对应 basic2.md 5.3 / basic-labs/csi-README.md 实验 B 的配方）
+#
+# 这就是「供给配方」: provisioner 照这里的参数创建 PV。
+# 注意: csi-driver-nfs 安装时【不创建】SC（chart storageClass.create=false），
+# 因为 server/share 只有用户知道——驱动只注册能力，配方必须人写。
+#
+# 用法: kubectl apply -f nfs-csi-storageclass.yaml
+# 配合 PVC: spec.storageClassName: nfs-csi（或删除此行让默认 SC 兜底）
+# =============================================================================
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-csi
+  # 设为集群默认（PVC 不写 storageClassName 时兜底）——按需打开:
+  # annotations:
+  #   storageclass.kubernetes.io/is-default-class: "true"
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: 10.100.0.12                                            # 第 2 章的 NFS 服务器
+  share: /35310957/d0effffa-7098-4ee2-a498-80810845ea0a           # 与 /root/k8s 同一导出
+  subDir: csi-lab-${pvc.metadata.namespace}-${pvc.metadata.name}    # 每个 PVC 一个子目录
+reclaimPolicy: Delete
+volumeBindingMode: Immediate

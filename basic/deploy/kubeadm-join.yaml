@@ -1,0 +1,19 @@
+# kubeadm worker join 配置模板（对应文档 basic1.md 3.4 / 3.5）
+# DO 环境: node-ip 必须填本机 eth1（VPC）地址，从源头写对，无需事后修正
+# 用法: 按节点改 node-ip 后执行  kubeadm join --config kubeadm-join.yaml
+#   k8s1       → 10.100.0.23
+#   h100x1     → 10.100.0.24
+#   h200x1     → 10.100.0.25
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+discovery:
+  # token/caCertHash 从 kubeadm init 输出获取（丢失可用 kubeadm token create --print-join-command）
+  bootstrapToken:
+    apiServerEndpoint: 10.100.0.22:6443
+    token: "<token>"
+    caCertHashes:
+    - "sha256:<hash>"
+nodeRegistration:
+  kubeletExtraArgs:
+  - name: node-ip
+    value: 10.100.0.23   # ← 按节点修改
