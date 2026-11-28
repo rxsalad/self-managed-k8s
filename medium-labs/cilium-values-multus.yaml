@@ -1,0 +1,17 @@
+# =============================================================================
+# Cilium Multus 共存 overlay（对应 medium-amd1.md 4.4）
+#
+# 用法: 不单独使用——在 4.4 安装 Multus 之前，叠加在主 values 之上做 helm upgrade:
+#   helm upgrade cilium cilium/cilium --version 1.20.5 -n kube-system \
+#     -f cilium-values-sfo2.yaml -f cilium-values-multus.yaml --wait
+#
+# ⚠️ 只能在 Cilium 首次安装（2.3）之后开启: customConf=true 表示 Cilium
+#    不再写 /etc/cni/net.d/——首次安装就带上它会导致 05-cilium.conflist
+#    无人写入，集群网络起不来。首装由主 values（不带本 overlay）完成。
+#
+# 作用: Cilium 默认会托管 /etc/cni/net.d/，把外来 CNI 配置（Multus 写的
+#    00-multus.conf）改名 *.cilium_bak 禁用。开启后 Cilium 停止写/改 net.d，
+#    已写入的 05-cilium.conflist 保持不动，Multus 得以共存。
+# =============================================================================
+cni:
+  customConf: true

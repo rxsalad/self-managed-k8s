@@ -1,0 +1,47 @@
+# =============================================================================
+# Cilium 安装 values（对应 medium-amd1.md 2.3 / 3.2）
+#
+# 用法: helm install cilium cilium/cilium --version 1.20.5 -n kube-system \
+#         -f cilium-values-sfo2.yaml
+# ⚠️ 只用 -f 不要用 --set（引号嵌套 CrashLoop）
+# ⚠️ 节点重建后公网 IP 会变——记得同步更新 /32 列表
+# =============================================================================
+
+# --- 路由模式 ---
+routingMode: native
+ipv4NativeRoutingCIDR: 10.200.0.0/16
+
+# --- kube-proxy 替换 ---
+kubeProxyReplacement: true
+k8sServiceHost: 10.112.0.2
+k8sServicePort: 6443
+
+# --- IPAM ---
+ipam:
+  mode: kubernetes
+
+# --- operator ---
+operator:
+  replicas: 1
+
+# --- tolerations（GPU 节点污点 gpu=amd:NoSchedule）---
+tolerations:
+- operator: Exists          # ⚠️ CNI agent 必须在所有节点跑。自定义 tolerations 会
+                             #    覆盖默认值（丢失 control-plane 容忍 → k8s0 无 agent）。
+                             #    必须用 operator: Exists 广谱容忍（Cilium 官方推荐）。
+                             #    逐条列举会触发 agent-not-ready 污点死锁:
+                             #    agent 不在 → Cilium 给节点打污点 → DS 不容忍 →
+                             #    不调度 agent → 永远不在（DESIRED=0）。
+
+envoy:
+  tolerations:
+  - operator: Exists
+
+# --- NodePort 地址 ---
+nodePort:
+  addresses:
+    - 143.110.194.1/32
+    - 206.189.167.211/32
+    - 165.227.5.179/32
+    - 104.248.209.137/32
+    - 10.112.0.0/20

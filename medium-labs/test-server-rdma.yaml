@@ -1,0 +1,104 @@
+# 调试容器（RDMA 版，对应 medium-amd1.md 4.5）: 整卡 + rdma 资源 + ibverbs 工具链
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: server-mi325x8
+spec:
+  replicas: 1
+  serviceName: server-mi325x8
+  selector:
+    matchLabels:
+      app: server
+  template:
+    metadata:
+      labels:
+        app: server
+      # 附加网卡: 8 个 NAD 整卡挂入 Pod（fabric0~7，annotation 别名）
+      annotations:
+        k8s.v1.cni.cncf.io/networks: >-
+          roce-net-fabric0@fabric0,
+          roce-net-fabric1@fabric1,
+          roce-net-fabric2@fabric2,
+          roce-net-fabric3@fabric3,
+          roce-net-fabric4@fabric4,
+          roce-net-fabric5@fabric5,
+          roce-net-fabric6@fabric6,
+          roce-net-fabric7@fabric7
+    spec:
+      restartPolicy: Always
+
+      nodeSelector:
+        gpu-vendor: amd
+
+      tolerations:
+        - key: gpu
+          operator: Exists
+          effect: NoSchedule
+
+      volumes:
+        - name: temp-hf-cache
+          hostPath:
+            path: /root/.cache/huggingface
+            type: DirectoryOrCreate
+
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Gi
+
+      containers:
+
+        - name: server
+          image: rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.7.1
+
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http-example
+
+          command: ["/bin/bash", "-lc"]
+          args:
+            - |
+             set -ex
+
+             apt update
+             apt install -y iproute2 iputils-ping infiniband-diags ibverbs-utils
+
+             exec sleep infinity
+
+          securityContext:
+            # IPC_LOCK: NCCL/RDMA 需要 pin memory 供 NIC/GPU 直接 DMA
+            capabilities:
+              add:
+              - IPC_LOCK
+
+          volumeMounts:
+            - name: temp-hf-cache
+              mountPath: /root/.cache/huggingface
+
+            - name: dshm
+              mountPath: /dev/shm
+
+          resources:
+            limits:
+              amd.com/gpu: 8
+              # RDMA 资源: device plugin 注入 uverbs 三件套; 100 = 独占该节点
+              # 全部共享额度（与 qwen 一致，学习集群单任务独占节点）
+              rdma/fabric0: 100
+              rdma/fabric1: 100
+              rdma/fabric2: 100
+              rdma/fabric3: 100
+              rdma/fabric4: 100
+              rdma/fabric5: 100
+              rdma/fabric6: 100
+              rdma/fabric7: 100
+            requests:
+              amd.com/gpu: 8
+              rdma/fabric0: 100
+              rdma/fabric1: 100
+              rdma/fabric2: 100
+              rdma/fabric3: 100
+              rdma/fabric4: 100
+              rdma/fabric5: 100
+              rdma/fabric6: 100
+              rdma/fabric7: 100

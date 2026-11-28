@@ -1,0 +1,76 @@
+# vLLM on 8× MI325 端到端验证（对应 medium-amd1.md 3.4）
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qwen-mi325x8
+spec:
+  serviceName: qwen-mi325x8
+  replicas: 1
+  selector:
+    matchLabels:
+      app: qwen
+  template:
+    metadata:
+      labels:
+        app: qwen
+    spec:
+      nodeSelector:
+        gpu-vendor: amd
+        gpu-model: mi325
+      tolerations:
+      - key: gpu
+        operator: Exists
+        effect: NoSchedule
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai-rocm:v0.21.0
+        imagePullPolicy: IfNotPresent
+        args:
+        - --model
+        - Qwen/Qwen3-8B
+        - --tensor-parallel-size
+        - "8"
+        - --host
+        - 0.0.0.0
+        - --port
+        - "8000"
+        env:
+        - name: HF_HOME
+          value: /root/.cache/huggingface
+        ports:
+        - containerPort: 8000
+          name: http
+        resources:
+          requests:
+            amd.com/gpu: 8
+            memory: 64Gi
+          limits:
+            amd.com/gpu: 8
+        volumeMounts:
+        - name: models
+          mountPath: /root/.cache/huggingface
+        - name: dshm
+          mountPath: /dev/shm
+      volumes:
+      - name: models
+        hostPath:
+          path: /root/.cache/huggingface
+          type: DirectoryOrCreate
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 128Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qwen-svc
+spec:
+  type: NodePort
+  selector:
+    app: qwen
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+    nodePort: 30800

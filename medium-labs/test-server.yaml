@@ -1,0 +1,74 @@
+# 开发/调试容器（GPU 基线，对应 medium-amd1.md 3.4 末尾配置文件指引）
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: server-mi325x8
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: server
+  template:
+    metadata:
+      labels:
+        app: server
+    spec:
+      restartPolicy: Always
+
+      nodeSelector:
+        gpu-vendor: amd
+
+      tolerations:
+        - key: gpu
+          operator: Exists
+          effect: NoSchedule
+
+      volumes:
+        - name: temp-hf-cache
+          hostPath:
+            path: /root/.cache/huggingface
+            type: DirectoryOrCreate
+
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Gi
+
+      containers:
+
+        - name: server
+          image: rocm/pytorch:rocm7.2.2_ubuntu24.04_py3.12_pytorch_release_2.7.1
+
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http-example
+
+          command: ["/bin/bash", "-lc"]
+          args:
+            - |
+             set -ex
+
+             apt update
+             apt install -y iproute2 iputils-ping infiniband-diags ibverbs-utils
+
+             exec sleep infinity
+
+          securityContext:
+
+            capabilities:
+              add:
+              - IPC_LOCK
+
+          volumeMounts:
+            - name: temp-hf-cache
+              mountPath: /root/.cache/huggingface
+
+            - name: dshm
+              mountPath: /dev/shm
+
+          resources:
+            limits:
+              amd.com/gpu: 8
+            requests:
+              amd.com/gpu: 8

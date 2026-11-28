@@ -1,0 +1,89 @@
+# 8 个 NAD: host-device 整卡挂载（对应 medium-amd1.md 4.4）
+# device 参数按宿主机网卡名匹配（eth2~eth9），annotation 别名使其在 Pod 内叫 fabric0~7
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric0
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth2"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric1
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth3"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric2
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth4"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric3
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth5"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric4
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth6"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric5
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth7"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric6
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth8"
+    }'
+---
+apiVersion: "k8s.cni.cncf.io/v1"
+kind: NetworkAttachmentDefinition
+metadata:
+  name: roce-net-fabric7
+spec:
+  config: '{
+      "cniVersion": "0.3.1",
+      "type": "host-device",
+      "device": "eth9"
+    }'

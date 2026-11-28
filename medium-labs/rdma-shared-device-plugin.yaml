@@ -1,0 +1,92 @@
+# =============================================================================
+# RDMA Shared Device Plugin（对应 medium-amd1.md 4.2）
+#
+# 作用: 把宿主机的 /dev/infiniband/uverbs* 暴露为 K8s 扩展资源（rdma/fabricN），
+#       Pod 请求后 kubelet 注入 RDMA 设备——GPUDirect RDMA / NCCL 的前提。
+#
+# 配置: 按 1.6 的 8 轨 fabric0~fabric7 逐轨注册（ifNames 用网卡名匹配），
+#       rail4（eth5）也注册——IP 不通但 RDMA P2P 可能可用。
+# =============================================================================
+
+# --- ConfigMap: 逐轨注册 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rdma-devices
+  namespace: kube-system
+data:
+  config.json: |
+    {
+      "periodicUpdateInterval": 300,
+      "configList": [
+        {"resourceName": "fabric0", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth2"]}},
+        {"resourceName": "fabric1", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth3"]}},
+        {"resourceName": "fabric2", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth4"]}},
+        {"resourceName": "fabric3", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth5"]}},
+        {"resourceName": "fabric4", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth6"]}},
+        {"resourceName": "fabric5", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth7"]}},
+        {"resourceName": "fabric6", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth8"]}},
+        {"resourceName": "fabric7", "rdmaHcaMax": 100, "selectors": {"ifNames": ["eth9"]}}
+      ]
+    }
+---
+# --- DaemonSet: 发现设备并注册资源 ---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: rdma-shared-dev-plugin
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      app: rdma-shared-dev-plugin
+  template:
+    metadata:
+      labels:
+        app: rdma-shared-dev-plugin
+    spec:
+      hostNetwork: true
+      nodeSelector:
+        gpu-vendor: amd
+      tolerations:
+      - key: gpu
+        operator: Exists
+        effect: NoSchedule
+      priorityClassName: system-node-critical
+      containers:
+      - name: rdma-shared-dev-plugin
+        image: ghcr.io/mellanox/k8s-rdma-shared-dev-plugin:v1.5.4
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: dp
+          mountPath: /var/lib/kubelet/device-plugins
+        - name: dp-socket
+          mountPath: /var/lib/kubelet/plugins_registry
+        - name: devices
+          mountPath: /dev/
+        - name: sys
+          mountPath: /sys/
+        - name: config
+          mountPath: /k8s-rdma-shared-dev-plugin
+      volumes:
+      - name: dp
+        hostPath:
+          path: /var/lib/kubelet/device-plugins
+          type: Directory
+      - name: dp-socket
+        hostPath:
+          path: /var/lib/kubelet/plugins_registry
+          type: Directory
+      - name: devices
+        hostPath:
+          path: /dev/
+          type: Directory
+      - name: sys
+        hostPath:
+          path: /sys/
+          type: Directory
+      - name: config
+        configMap:
+          name: rdma-devices

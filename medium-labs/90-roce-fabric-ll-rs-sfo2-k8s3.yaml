@@ -1,0 +1,45 @@
+# =============================================================================
+# fabric 网卡 link-local 版（k8s3）——与 DOKS 形态一致
+#
+# 与 90-roce-fabric-rs-sfo2-k8s3.yaml（IPv4 rail 版）的差异:
+#   不配 IPv4 地址，仅 MTU 4200 置起 → 内核自动生成 IPv6 link-local（fe80::）
+#   RDMA 数据面走 GID 寻址（RoCEv2），不依赖 L3 IPv4;
+#   整卡挂入 Pod 时无地址可清，宿主/容器内形态一致。
+# 轨连通性测试: ping -6 -I eth2 fe80::<对端后缀>
+# =============================================================================
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eth2:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth3:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth4:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth5:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth6:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth7:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth8:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200
+    eth9:
+      dhcp4: false
+      dhcp6: false
+      mtu: 4200

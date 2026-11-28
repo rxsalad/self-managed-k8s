@@ -1,0 +1,23 @@
+# kubeadm 控制面初始化配置（对应 medium-amd1.md 2.3）
+# DO 环境: advertise/bind/node-ip 全部用 eth1（VPC），公网 IP 仅进证书 SAN
+# 用法: kubeadm init --config kubeadm-init-sfo2.yaml --skip-phases=addon
+#       （skip addon 后手动补 CoreDNS: kubeadm init phase addon coredns --config kubeadm-init-sfo2.yaml）
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+localAPIEndpoint:
+  advertiseAddress: 10.112.0.2
+  bindPort: 6443
+nodeRegistration:
+  kubeletExtraArgs:
+  - name: node-ip
+    value: 10.112.0.2
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.36.7
+networking:
+  podSubnet: 10.200.0.0/16        # medium-amd1.md 1.1 规划值，与 Cilium ipam 一致
+  serviceSubnet: 10.96.0.0/16
+apiServer:
+  certSANs:
+  - 143.110.194.1                # k8s0 公网 IP，本地 kubectl 直连用
